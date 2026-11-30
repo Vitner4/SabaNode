@@ -9,10 +9,11 @@ class Policy:
         return {
             "sync": {
                 "source": "child",
-                "destination": "main"
+                "destination": "main",
+                "priority": "child",
             },
             "actions": [
                 "add",
-                "update"
+                "update",
             ]
         }

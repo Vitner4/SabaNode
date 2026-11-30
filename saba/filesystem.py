@@ -172,9 +172,15 @@ class FileIdentity:
 
 class Snapshot:
     def __init__(self):
+        # Экземпляры классов
         self.round = _Round()
         self.file = File()
         self.policy = Policy().policy
+        # Политика
+        self._source = self.policy["sync"]["source"]
+        self._destination = self.policy["sync"]["destination"]
+        self._priority = self.policy["sync"]["priority"]
+        self._actions = set(self.policy["actions"])
 
     # Создание снимка файловой структуры
     def create(self, node: dict, path: str) -> None: 
@@ -195,11 +201,6 @@ class Snapshot:
 
     # Сравнение снимков и подготовка к синхронизации
     def compare(self, snapshots: list, plan_path: str):     
-        # Получение политики
-        source = self.policy["sync"]["source"]
-        destination = self.policy["sync"]["destination"]
-        actions = set(self.policy["actions"])
-
         # Списки snapshots
         source_snapshots = []
         destination_snapshots = []
@@ -207,24 +208,23 @@ class Snapshot:
         # Получаем и распределяем snapshots
         for snapshot in snapshots:
 
-            if snapshot["role"] == source:
+            if snapshot["role"] == self._source:
                 source_snapshots.append(snapshot)
 
-            elif snapshot["role"] == destination:
+            elif snapshot["role"] == self._destination:
                 destination_snapshots.append(snapshot)
 
         # Добавляем задачу в план синхронизации
         self.file.save_plan( 
             path=plan_path, 
             entries=self._make_plan(
-                actions=actions, 
                 source_snapshots=source_snapshots,
-                destination_snapshots=destination_snapshots
+                destination_snapshots=destination_snapshots,
             )
         )
             
     # Генерация потока задач плана синхронизации
-    def _make_plan(self, actions: set, source_snapshots: list, destination_snapshots: list) -> Iterator[dict]:
+    def _make_plan(self, source_snapshots: list, destination_snapshots: list) -> Iterator[dict]:
         # Сборка плана синхронизации
         for src in source_snapshots:
             for dest in destination_snapshots:
@@ -270,15 +270,16 @@ class Snapshot:
 
                     action = None
 
-                    # Явно проверяем добавление нового файла
-                    if "add" in actions and rel_path not in dest_files:
+                    # Проверяем добавление нового файла
+                    if "add" in self._actions and rel_path not in dest_files:
                         action = "add"
 
-                    # Явно проверяем обновление существующего файла
-                    if "update" in actions and rel_path in dest_files:
-                        dest_size, dest_hash = dest_files[rel_path]
-                        if file_hash != dest_hash or size != dest_size:
-                            action = "update"
+                    # Проверяем обновление существующего файла
+                    if "update" in self._actions and rel_path in dest_files:
+                        if self._priority == self._source:
+                            dest_size, dest_hash = dest_files[rel_path]
+                            if file_hash != dest_hash or size != dest_size:
+                                action = "update"
 
                     if action is None:
                         continue
@@ -289,10 +290,6 @@ class Snapshot:
                         "destination": f"{dest_snap['path']}/{rel_path.lstrip("/\\")}",
                     }
                                                      
-    # Решение конфликтов
-    def conflictResolver(self):
-        ...
-
 
 class _Round:
     # Рекурсивное сканирование директории
