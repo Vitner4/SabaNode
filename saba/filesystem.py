@@ -5,6 +5,7 @@ import hashlib
 
 from pathlib import Path
 from typing import Iterator
+from datetime import datetime
 
 from saba.policy import Policy
 
@@ -69,6 +70,14 @@ class File:
         with open(path, "r", encoding="utf-8") as file:
             return self._format.decode(file)
 
+    # Копирование или замена файла
+    def copy(self, source: Path | str, destination: Path | str) -> None:
+        src = Path(source).expanduser()
+        dst = Path(destination).expanduser()
+
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
     # Удаление файла или директории
     def remove(self, path: str) -> None:
         target = Path(path)
@@ -80,13 +89,13 @@ class File:
 
     # Перемещение файла или директории
     def move(self, source: str, destination: str) -> None:
-        shutil.move(source, destination)
+        src = Path(source).expanduser()
+        dest = Path(destination).expanduser()
 
-    # Обновление файла
-    def update(self):       
-        ...
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(src, dest)
 
-
+       
 class _JSON:
     # Обычная JSON-сериализация
     def encode(self, data: dict, file) -> None:
@@ -142,6 +151,7 @@ class _JSON:
         entries: Iterator[dict]
     ) -> None:
 
+        file.write('[\n')
         first = True
         
         for entry in entries:
@@ -156,7 +166,9 @@ class _JSON:
 
             first = False
 
+        file.write('\n]')
 
+           
 class FileIdentity:
     # Генерация Hash
     @staticmethod
@@ -180,8 +192,9 @@ class Snapshot:
         self._source = self.policy["sync"]["source"]
         self._destination = self.policy["sync"]["destination"]
         self._priority = self.policy["sync"]["priority"]
+        self._backup = self.policy["sync"]["backup"]
         self._actions = set(self.policy["actions"])
-
+        
     # Создание снимка файловой структуры
     def create(self, node: dict, path: str) -> None: 
         root = Path(node["path"])
@@ -200,7 +213,7 @@ class Snapshot:
         )
 
     # Сравнение снимков и подготовка к синхронизации
-    def compare(self, snapshots: list, plan_path: str):     
+    def compare(self, snapshots: list, plan_path: str) -> None:     
         # Списки snapshots
         source_snapshots = []
         destination_snapshots = []
@@ -269,6 +282,9 @@ class Snapshot:
                         continue
 
                     action = None
+                    backup = None
+
+                    clean_rel = rel_path.replace("\\", "/").lstrip("/\\")
 
                     # Проверяем добавление нового файла
                     if "add" in self._actions and rel_path not in dest_files:
@@ -278,22 +294,38 @@ class Snapshot:
                     if "update" in self._actions and rel_path in dest_files:
                         if self._priority == self._source:
                             dest_size, dest_hash = dest_files[rel_path]
+
                             if file_hash != dest_hash or size != dest_size:
                                 action = "update"
+                                
+                                if self._backup:
+                                    stamp = datetime.now().strftime("%d.%m.%Y_%H-%M-%S")
+                                    backup_src = str(Path(dest_snap["path"]).expanduser() / clean_rel)
+                                    raw_backup_dest = (
+                                        Path(dest_snap["path"]).expanduser() / ".backup" / clean_rel
+                                    )
+                                    backup_dest = str(
+                                        raw_backup_dest.with_stem(f"{raw_backup_dest.stem}_{stamp}")
+                                    )
+                                    backup = {
+                                        "source": backup_src,
+                                        "destination": backup_dest,
+                                    }
 
                     if action is None:
                         continue
 
                     yield {
                         "action": action,
-                        "source": f"{src_snap['path']}/{rel_path.lstrip("/\\")}",
-                        "destination": f"{dest_snap['path']}/{rel_path.lstrip("/\\")}",
+                        "backup": backup,
+                        "source": str(Path(src_snap["path"]).expanduser() / clean_rel),
+                        "destination": str(Path(dest_snap["path"]).expanduser() / clean_rel),
                     }
                                                      
 
 class _Round:
     # Рекурсивное сканирование директории
-    def scan(self, node_path: str) -> Iterator[dict]:
+    def scan(self, node_path: Path | str) -> Iterator[dict]:
         root = Path(node_path)
 
         for current_root, dirs, files in os.walk(root):
@@ -320,6 +352,25 @@ class _Round:
 
 
 class Sync:
+    def __init__(self):
+        self.file = File()
+
     # Синхронизация данных
-    def synchronize(self, plan):
-        ...
+    def synchronize(self, plan: Path | str) -> None:
+        sync_plan = self.file.load(plan)
+
+        for action in sync_plan:
+            act = action["action"]
+            backup = action["backup"]
+            src = action["source"]
+            dest = action["destination"]
+
+            if act == "add":
+                self.file.copy(src, dest)
+
+            if act == "update":
+                if backup is not None:
+                    self.file.move(backup["source"], backup["destination"])
+
+                self.file.copy(src, dest)
+        

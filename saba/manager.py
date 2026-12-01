@@ -10,6 +10,7 @@ class Manager:
         self.log = Logger()
         self.snapshot = Snapshot()
         self.file = File()
+        self.sync = Sync()
 
     def run(self):   
         self.log.info("Запуск программы!")
@@ -58,10 +59,6 @@ class Manager:
         # Сравнение Snapshots
         self.snapshot.compare(snapshots, plan_path)
 
-
-
-        
-
-
-
-        
+        # Синхронизация
+        self.sync.synchronize(plan_path)
+           

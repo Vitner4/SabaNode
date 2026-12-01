@@ -11,6 +11,7 @@ class Policy:
                 "source": "child",
                 "destination": "main",
                 "priority": "child",
+                "backup": True,
             },
             "actions": [
                 "add",
