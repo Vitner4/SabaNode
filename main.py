@@ -9,13 +9,8 @@ class Main:
         self.log = Logger()
 
     def main(self):
-        try:      
-            self.manager.run()
+        self.manager.run()
 
-        except Exception as e:
-            self.log.error(e)
 
-        
 if __name__ == "__main__":
     Main().main()
-
