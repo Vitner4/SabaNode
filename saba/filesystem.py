@@ -196,7 +196,7 @@ class Snapshot:
         self._actions = set(self.policy["actions"])
         
     # Создание снимка файловой структуры
-    def create(self, node: dict, path: str) -> None: 
+    def create(self, node: dict, path: str) -> bool: 
         root = Path(node["path"])
 
         if not root.is_dir():
@@ -211,6 +211,8 @@ class Snapshot:
             header=node,
             entries=entries
         )
+        
+        return True
 
     # Сравнение снимков и подготовка к синхронизации
     def compare(self, snapshots: list, plan_path: str) -> None:     

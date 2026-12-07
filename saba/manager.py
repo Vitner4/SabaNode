@@ -20,6 +20,7 @@ class Manager:
         try:  
             self.log.info("Запуск программы!")
 
+            self.project.init()
 
             # Test #
 
@@ -68,49 +69,51 @@ class Manager:
             # Синхронизация
             # self.sync.synchronize(plan_path)
 
+            
+
+
             # Project
-            self.project.init()
             # print(f"{self.project.status()} \n")
 
-            # add_request1 = {
-            #     "action": "node.add",
-            #     "params": {
-            #         "name": "PC1",
-            #         "role": "main",
-            #         "path": "~/.test-saba/PC"
-            #     },
-            # }
+            add_request1 = {
+                 "action": "node.add",
+                 "params": {
+                     "name": "PC1",
+                     "role": "main",
+                     "path": str(Path("~/.test-saba/PC").expanduser())
+                },
+            }
 
-            # add_request2 = {
-            #     "action": "node.add",
-            #     "params": {
-            #         "name": "Phone2",
-            #         "role": "child",
-            #         "path": "~/.test-saba/Phone"
-            #     },
-            # }
+            add_request2 = {
+                 "action": "node.add",
+                 "params": {
+                     "name": "Phone2",
+                     "role": "child",
+                     "path": str(Path("~/.test-saba/Phone").expanduser())
+                },
+            }
 
             # add_request3 = {
-            #     "action": "node.add",
-            #     "params": {
-            #         "name": "PC8",
-            #         "role": "child",
-            #         "path": "~/.test-saba/PC"
+            #      "action": "node.add",
+            #      "params": {
+            #          "name": "PC8",
+            #          "role": "child",
+            #          "path": str(Path("~/.test-saba/PC").expanduser())
             #     },
             # }
 
-            # print(self.project.command(request=add_request1))
-            # print(self.project.command(request=add_request2))
+            print(self.project.command(request=add_request1))
+            print(self.project.command(request=add_request2))
             # print(self.project.command(request=add_request3))
 
             # print(f"{self.project.status()} \n")
 
             # role_request = {
-            #     "action": "role.assign",
-            #     "params": {
-            #         "node": "PC8",
-            #         "role": "main",
-            #     },
+            #      "action": "role.assign",
+            #      "params": {
+            #          "node": "PC8",
+            #          "role": "main",
+            #      },
             # }
 
             # print(self.project.command(request=role_request))
@@ -118,18 +121,38 @@ class Manager:
             # print(f"{self.project.status()} \n")
 
             # del_request = {
-            #     "action": "node.delete",
-            #     "params": {"name": "PC8"},
+            #      "action": "node.delete",
+            #      "params": {"name": "PC8"},
             # }
 
             # print(self.project.command(request=del_request))
 
-            # print(self.project.status())
+            print(self.project.status())
+
+            # Функции синхронизации
+            snapshot_request_1 = {
+                 "action": "snapshot.create",
+                 "params": {
+                     "name": "PC1",
+                 },
+            }
+
+            snapshot_request_2 = {
+                 "action": "snapshot.create",
+                 "params": {
+                     "name": "Phone2",
+                 },
+            }
+
+            print(self.project.command(snapshot_request_1)) 
+            print(self.project.command(snapshot_request_2)) 
+            
 
 
         except Exception as e:
             self.log.error(e)
 
         finally:
-            self.project.end()
+        #    self.project.end()
+            ...
           

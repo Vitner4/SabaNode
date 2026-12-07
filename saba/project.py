@@ -49,8 +49,23 @@ class _Node:
 
         resolved_path = Path(path).expanduser().resolve()
         self._nodes[name] = NodeRecord(name=name, role=role, path=resolved_path)
-        return {"ok": True, "node": name, "role": role, "path": str(resolved_path)}
 
+        return {"ok": True, "name": name, "role": role, "path": str(resolved_path)}
+
+    def get(self, name: str) -> dict:
+        if name not in self._nodes:
+            return {"ok": False, "error": f"Node not found: {name}"}
+
+        node = self._nodes[name]
+        return {
+            "ok": True,
+            "node": {
+                "name": node.name,
+                "role": node.role,
+                "path": str(node.path),
+            },
+        }
+    
     def delete(self, name: str) -> dict:
         if name not in self._nodes:
             return {"ok": False, "error": f"Node not found: {name}"}
@@ -65,18 +80,21 @@ class Project:
         self.name = "default"
         self.root_dir = Path(__file__).resolve().parent.parent
         self.general_dir = self.root_dir / "general" / "projects"
-        self.project_dir = self.general_dir/ self.name
+        self.project_dir = self.general_dir / self.name
+        self.node_fdr = "node" 
         self.nodes: dict[str, NodeRecord] = {}
 
         self.role = _Role(self.nodes)
         self.node = _Node(self.nodes, self.role.roles)
 
-        # Поля функций command()...
+        # Поля функций command()
+        self.snapshot = Snapshot()
+        self.sync = Sync()
 
         # Минимальные флаги прогресса для статуса сессии
-        self.has_snapshot = False
-        self.has_plan = False
-        self.is_synced = False
+        self.snapshots = {}
+        self.sync_plan = {"plan": False, "path": None}
+        self.synced = False
 
     def init(self): 
         if self.mode == "session":
@@ -86,7 +104,7 @@ class Project:
         self.init_dir()
 
     def init_dir(self):
-        (self.project_dir / "node").mkdir(parents=True, exist_ok=True)
+        (self.project_dir / self.node_fdr).mkdir(parents=True, exist_ok=True)
 
     def status(self) -> dict:
         roles_present = {n.role for n in self.nodes.values()}
@@ -99,10 +117,31 @@ class Project:
             },
             "has_main": "main" in roles_present,
             "has_child": "child" in roles_present,
-            "has_snapshot": self.has_snapshot,
-            "has_plan": self.has_plan,
-            "is_synced": self.is_synced,
+            "has_snapshot": len(self.snapshots),
+            "has_plan": self.sync_plan,
+            "is_synced": self.synced,
         }
+
+    def create_snapshot(self, params: dict):
+        node = self.node.get(name=params["name"])
+        
+        if node["ok"] is True:
+            path = self.project_dir / self.node_fdr / f"{node["node"]["name"]}_snapshot.json"
+            new_snapshot = self.snapshot.create(node=node["node"], path=path)
+
+            if node["node"]["name"] not in self.snapshots:
+                self.snapshots[node["node"]["name"]] = str(path)
+
+            return new_snapshot
+
+        return node
+
+    def snapshot_compare(self):
+        # snapshots = []
+        ...
+        
+    def node_sync(self):
+        ...
 
     def command(self, request: dict | None) -> dict:
         if not request:
@@ -111,6 +150,7 @@ class Project:
         action = request.get("action")
         params = request.get("params", {})
 
+        # Проект
         if action == "status":
             return {"ok": True, "status": self.status()}
         if action == "node.add":
@@ -120,10 +160,12 @@ class Project:
         if action == "role.assign":
             return self.role.assign(**params)
         
-        # Добавить и другие команды....
-
+        # Синхронизация
+        if action == "snapshot.create":
+            return self.create_snapshot(params=params)
+                        
         return {"ok": False, "error": f"Unknown command: {action}"}
-
+    
     def end(self):
         if self.mode == "session":
             if self.project_dir.name == "session" and self.project_dir.exists():
