@@ -130,23 +130,28 @@ class Manager:
             print(self.project.status())
 
             # Функции синхронизации
-            snapshot_request_1 = {
-                 "action": "snapshot.create",
-                 "params": {
-                     "name": "PC1",
-                 },
+            snapshot_create = {
+                "action": "snapshot.create"
             }
 
-            snapshot_request_2 = {
-                 "action": "snapshot.create",
-                 "params": {
-                     "name": "Phone2",
-                 },
+            print(self.project.command(snapshot_create)) 
+
+            # Функции сравнения
+            snapshot_compare = {
+                "action": "snapshot.compare"
             }
 
-            print(self.project.command(snapshot_request_1)) 
-            print(self.project.command(snapshot_request_2)) 
-            
+            print(self.project.command(snapshot_compare))
+            print(self.project.status())
+
+            # Функция синхронизация
+            node_sync = {
+                "action": "sync"
+            }
+
+            print(self.project.command(node_sync))
+            print(self.project.status())
+
 
 
         except Exception as e:

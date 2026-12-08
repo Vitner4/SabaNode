@@ -1,0 +1,9 @@
+
+
+class Console:
+    ...
+
+
+class Interpreter:
+    ...
+

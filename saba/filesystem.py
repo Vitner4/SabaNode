@@ -15,9 +15,11 @@ class File:
         self._format = _JSON()
 
     # Сохранение данных
-    def save(self, path: str, data: dict) -> None:
+    def save(self, path: str, data: dict) -> bool:
         with open(path, "w", encoding="utf-8") as file:
             self._format.encode(data, file)
+
+        return True
 
     # Потоковое сохранение снимка
     def save_snapshot(
@@ -25,7 +27,7 @@ class File:
         header: dict, # метаданные (записываются один раз)
         path: str | Path, # путь к файлу
         entries: Iterator[dict] # поток данных через yield
-    ) -> None:
+    ) -> bool:
         
         target = Path(path)
         temporary = target.with_name(target.name + ".tmp")
@@ -36,6 +38,7 @@ class File:
 
             # Заменяем целевой файл только после успешной записи
             temporary.replace(target)
+            return True
 
         except Exception:
             # Удаляем незавершённый временный файл
@@ -47,7 +50,7 @@ class File:
         self,
         path: str | Path, # путь к файлу
         entries: Iterator[dict], # поток задач через yield
-    ) -> None:
+    ) -> bool:
           
         target = Path(path)
 
@@ -59,6 +62,7 @@ class File:
 
             # Заменяем целевой файл только после успешной записи всего потока
             temporary.replace(target)
+            return True
 
         except Exception:
             # Удаляем незавершённый временный файл при сбое
@@ -71,15 +75,16 @@ class File:
             return self._format.decode(file)
 
     # Копирование или замена файла
-    def copy(self, source: Path | str, destination: Path | str) -> None:
+    def copy(self, source: Path | str, destination: Path | str) -> bool:
         src = Path(source).expanduser()
         dst = Path(destination).expanduser()
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
+        return True
 
     # Удаление файла или директории
-    def remove(self, path: str) -> None:
+    def remove(self, path: str) -> bool:
         target = Path(path)
 
         if target.is_dir() and not target.is_symlink():
@@ -87,13 +92,16 @@ class File:
         else:
             target.unlink()
 
+        return True
+
     # Перемещение файла или директории
-    def move(self, source: str, destination: str) -> None:
+    def move(self, source: str, destination: str) -> bool:
         src = Path(source).expanduser()
         dest = Path(destination).expanduser()
 
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(src, dest)
+        return True
 
        
 class _JSON:
@@ -211,11 +219,10 @@ class Snapshot:
             header=node,
             entries=entries
         )
-        
         return True
 
     # Сравнение снимков и подготовка к синхронизации
-    def compare(self, snapshots: list, plan_path: str) -> None:     
+    def compare(self, snapshots: list, plan_path: str) -> bool:     
         # Списки snapshots
         source_snapshots = []
         destination_snapshots = []
@@ -237,6 +244,7 @@ class Snapshot:
                 destination_snapshots=destination_snapshots,
             )
         )
+        return True
             
     # Генерация потока задач плана синхронизации
     def _make_plan(self, source_snapshots: list, destination_snapshots: list) -> Iterator[dict]:
@@ -358,21 +366,30 @@ class Sync:
         self.file = File()
 
     # Синхронизация данных
-    def synchronize(self, plan: Path | str) -> None:
-        sync_plan = self.file.load(plan)
+    def synchronize(self, plan: Path | str) -> bool:
+        try:
+            sync_plan = self.file.load(plan)
 
-        for action in sync_plan:
-            act = action["action"]
-            backup = action["backup"]
-            src = action["source"]
-            dest = action["destination"]
+            if not sync_plan:
+                return True
 
-            if act == "add":
-                self.file.copy(src, dest)
+            for action in sync_plan:
+                act = action["action"]
+                backup = action["backup"]
+                src = action["source"]
+                dest = action["destination"]
 
-            if act == "update":
-                if backup is not None:
-                    self.file.move(backup["source"], backup["destination"])
+                if act == "add":
+                    self.file.copy(src, dest)
 
-                self.file.copy(src, dest)
+                if act == "update":
+                    if backup is not None:
+                        self.file.move(backup["source"], backup["destination"])
+
+                    self.file.copy(src, dest)
+
+            return True
+
+        except:
+            return False
         
