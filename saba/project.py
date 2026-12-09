@@ -123,18 +123,29 @@ class Project:
         }
 
     def create_snapshot(self) -> bool:
+        roles_present = {n.role for n in self.nodes.values()}
+
+        if not "main" in roles_present:
+            return {"ok": False, "error": "main нода не создана. Запустите команду: node \"имя ноды\" \"роль (main)\" \"путь до ноды\""}
+
+        if not "child" in roles_present:
+                    return {"ok": False, "error": "child нода не создана. Запустите команду: node \"имя ноды\" \"роль (child)\" \"путь до ноды\""}
+
         for n in self.nodes:
             node = self.node.get(name=n)
 
             path = self.project_dir / self.node_fdr / f"{node["node"]["name"]}_snapshot.json"
-            create = self.snapshot.create(node=node["node"], path=path)
+            self.snapshot.create(node=node["node"], path=path)
 
             if node["node"]["name"] not in self.snapshots:
                 self.snapshots[node["node"]["name"]] = str(path)
-
-        return create
-
+   
+        return {"ok": True, "response": "Snapshots созданы"}
+            
     def snapshot_compare(self):
+        if not self.snapshots:
+            return {"ok": False, "error": "Snapshots отсутствуют. Запустите команду: snapshot"}
+        
         snapshots = []
 
         for n in self.nodes:
@@ -154,17 +165,19 @@ class Project:
         self.sync_plan = True
         self.sync_plan_path = path
                                 
-        return compare
+        if compare:
+            return {"ok": True, "response": "Сравнение Snapshots и создание плана синхронизации успешно выполнены"}
 
     def node_sync(self):
         if not self.sync_plan:
-            return {"ok": False, "error": "План синхронизации отсутствует. Запустите команду \'saba compare\'"}
+            return {"ok": False, "error": "План синхронизации отсутствует. Запустите команду: compare"}
 
         sync = self.sync.synchronize(plan=self.sync_plan_path)
         self.synced = sync
 
-        return sync
-
+        if sync:
+            return {"ok": True, "response": "Синхронизация выполнена успешно!"}
+        
     def command(self, request: dict | None) -> dict:
         if not request:
             return {"ok": False, "error": "Пустой запрос"}
