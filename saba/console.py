@@ -1,6 +1,7 @@
 import shlex
 from pathlib import Path
 
+from saba.test import Test
 from saba.project import Project
 
 from rich.console import Console as RichConsole
@@ -37,6 +38,8 @@ class CLI:
 
         if action == "status":
             self._render_status(command.get("status", command))
+        elif action == "test":
+            self._render_test_result(command)
         elif action == "node.add":
             self._render_node_add(command)
         elif action == "role.assign":
@@ -76,6 +79,48 @@ class CLI:
                 table.add_row(str(name), role_fmt, str(info.get("path", "")))
             self.console.print(table)
 
+    def _render_test_result(self, command: dict) -> None:
+        if not command.get("ok"):
+            error_msg = command.get("error", "Неизвестная ошибка теста")
+            completed = command.get("steps_completed")
+            detail = f"[bold red]Ошибка:[/bold red] {error_msg}"
+            if completed is not None:
+                detail += f"\n[dim]Выполнено шагов: {completed}[/dim]"
+            self.console.print(Panel(detail, title="Smoke Test", border_style="red"))
+            return
+
+        results = command.get("results")
+
+        # Случай 1: уже пройденный тест
+        if isinstance(results, str):
+            self.console.print(
+                Panel(f"[bold green]{results}[/bold green]", title="Test", border_style="green")
+            )
+            return
+
+        # Случай 2: полный отчёт по шагам
+        if isinstance(results, list):
+            table = Table(title=f"Test — проект '{command.get('project', '')}'")
+            table.add_column("#", style="dim", width=4)
+            table.add_column("Action", style="cyan")
+            table.add_column("Status", style="green")
+
+            for idx, item in enumerate(results, start=1):
+                action_name = item.get("action", "unknown")
+                res = item.get("result")
+                ok = res.get("ok", True) if isinstance(res, dict) else bool(res)
+                status_text = "[green]OK[/green]" if ok else "[red]FAIL[/red]"
+                table.add_row(str(idx), action_name, status_text)
+
+            self.console.print(table)
+            self.console.print(
+                f"[bold green]Готово:[/bold green] шагов выполнено — {command.get('steps_completed', len(results))}"
+            )
+            return
+
+        # Запасной вариант для любого другого значения results
+        self.console.print(Panel(str(results), title="Test", border_style="green"))
+
     def _render_node_add(self, cmd: dict):
         table = Table(title="Нода добавлена", show_header=False, border_style="green", padding=(0, 1))
         table.add_column("Параметр", style="bold dim")
@@ -106,7 +151,7 @@ class CLI:
     def _render_snapshot_create(self, cmd: dict):
         extra = {k: v for k, v in cmd.items() if k != "ok"}
         text = "\n".join(f"[bold]{k}:[/bold] {v}" for k, v in extra.items()) or "Snapshots созданы"
-        self.console.print(Panel(f"[green]{text}[/green]", title="Sync", border_style="green"))
+        self.console.print(Panel(f"[green]{text}[/green]", title="Snapshot", border_style="green"))
 
     def _render_snapshot_compare(self, cmd: dict):
         tree = Tree("[bold cyan]Snapshot Compare / Sync Plan[/bold cyan]")
@@ -139,12 +184,19 @@ class Console:
         self.interpreter = Interpreter()
         self.cli = CLI()
         self.project = project
+        self.test = Test()
 
     def start(self):
         while self.input != "exit":
             self.input = input(self.userLine).strip()
             
             if not self.input:
+                continue
+
+            if self.input == "test":
+                test = self.test.run(project=self.project)
+                response = {"action": "test", "command": test}
+                self.cli.output(response=response)
                 continue
 
             if self.input == "exit":
@@ -165,6 +217,7 @@ class Interpreter:
     SPECS = {
         # Общее
         "status": ("status", []),
+        "test": ("test.run", []),
         # Нода
         "node": ("node.add", ["name", "role", "path"]),
         "role": ("role.assign", ["node", "role"]),

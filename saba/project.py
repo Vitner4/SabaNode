@@ -76,15 +76,16 @@ class _Node:
 
 class Project:
     def __init__(self):
-        self.mode = Mode().mode()
+        # Общие поля сессии (проекта)
         self.name = "default"
-        self.root_dir = Path(__file__).resolve().parent.parent
+        self.root_dir = Path(__file__).resolve().parent.parent   # ! Исправить Баг записи в /tmp
         self.general_dir = self.root_dir / "general" / "projects"
         self.project_dir = self.general_dir / self.name
         self.node_fdr = "node" 
         self.nodes: dict[str, NodeRecord] = {}
 
         # Экземпляры класса
+        self.mode = Mode().mode()
         self.role = _Role(self.nodes)
         self.node = _Node(self.nodes, self.role.roles)
         self.snapshot = Snapshot()
@@ -95,6 +96,10 @@ class Project:
         self.sync_plan = False
         self.sync_plan_path = None
         self.synced = False
+
+        # Внутренняя прогрессия синхронизации
+        self._snapshots_completed = False
+        self._compare_completed = False
 
     def init(self): 
         if self.mode == "session":
@@ -122,7 +127,7 @@ class Project:
             "is_synced": self.synced,
         }
 
-    def create_snapshot(self) -> bool:
+    def create_snapshot(self) -> dict:
         roles_present = {n.role for n in self.nodes.values()}
 
         if not "main" in roles_present:
@@ -130,6 +135,12 @@ class Project:
 
         if not "child" in roles_present:
                     return {"ok": False, "error": "child нода не создана. Запустите команду: node \"имя ноды\" \"роль (child)\" \"путь до ноды\""}
+
+        if self.synced:
+            self.synced = False
+
+        if self.sync_plan:
+            self.sync_plan = False
 
         for n in self.nodes:
             node = self.node.get(name=n)
@@ -139,12 +150,17 @@ class Project:
 
             if node["node"]["name"] not in self.snapshots:
                 self.snapshots[node["node"]["name"]] = str(path)
-   
+
+        self._snapshots_completed = True
+
         return {"ok": True, "response": "Snapshots созданы"}
             
-    def snapshot_compare(self):
+    def snapshot_compare(self) -> dict:
         if not self.snapshots:
             return {"ok": False, "error": "Snapshots отсутствуют. Запустите команду: snapshot"}
+
+        if not self._snapshots_completed:
+            return {"ok": False, "error": "Snapshots устарели. Запустите команду: snapshot"}
         
         snapshots = []
 
@@ -160,23 +176,28 @@ class Project:
                 snapshots.append(snapshot)
 
         path = str(self.project_dir / "sync_plan.json")
-        compare = self.snapshot.compare(snapshots=snapshots, plan_path=path)
-
+        self.snapshot.compare(snapshots=snapshots, plan_path=path)
+                     
         self.sync_plan = True
         self.sync_plan_path = path
-                                
-        if compare:
-            return {"ok": True, "response": "Сравнение Snapshots и создание плана синхронизации успешно выполнены"}
+        self._compare_completed = True
 
-    def node_sync(self):
+        return {"ok": True, "response": "Сравнение Snapshots и создание плана синхронизации успешно выполнены"}
+
+    def node_sync(self) -> dict:
         if not self.sync_plan:
             return {"ok": False, "error": "План синхронизации отсутствует. Запустите команду: compare"}
 
-        sync = self.sync.synchronize(plan=self.sync_plan_path)
-        self.synced = sync
+        if not self._compare_completed:
+            return {"ok": False, "error": "План устарел. Запустите команду: compare"}
 
-        if sync:
-            return {"ok": True, "response": "Синхронизация выполнена успешно!"}
+        self.sync.synchronize(plan=self.sync_plan_path)
+        self.synced = True
+
+        self._snapshots_completed = False
+        self._compare_completed = False
+
+        return {"ok": True, "response": "Синхронизация выполнена успешно!"}
         
     def command(self, request: dict | None) -> dict:
         if not request:
