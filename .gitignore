@@ -1,0 +1,8 @@
+# Directory
+.venv
+__pycache__
+general
+
+#Files
+microlog.log
+SabaNode
