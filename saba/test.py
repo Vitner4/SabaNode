@@ -7,7 +7,7 @@ class Test():
         self.tested = False
 
     def run(self, project: Project) -> dict:
-        root_dir = Path(__file__).resolve().parent.parent   # ! Исправить Баг записи в /tmp
+        root_dir = project.root_dir
         test_dir = ".test-saba"
         pc_path = root_dir / test_dir / "PC"
         phone_path = root_dir / test_dir / "Phone"

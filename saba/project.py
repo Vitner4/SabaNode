@@ -1,3 +1,4 @@
+import sys
 import shutil
 from pathlib import Path
 from saba.filesystem import *
@@ -78,7 +79,7 @@ class Project:
     def __init__(self):
         # Общие поля сессии (проекта)
         self.name = "default"
-        self.root_dir = Path(__file__).resolve().parent.parent   # ! Исправить Баг записи в /tmp
+        self.root_dir = self.get_root_dir()
         self.general_dir = self.root_dir / "general" / "projects"
         self.project_dir = self.general_dir / self.name
         self.node_fdr = "node" 
@@ -110,6 +111,15 @@ class Project:
 
     def init_dir(self):
         (self.project_dir / self.node_fdr).mkdir(parents=True, exist_ok=True)
+
+    def get_root_dir(self) -> Path:
+        if getattr(sys, 'frozen', False):
+            # Если программа запущена как собранный бинарник (PyInstaller, cx_Freeze и т.д.)
+            # sys.executable указывает на сам .exe / бинарный файл
+            return Path(sys.executable).resolve().parent
+        else:
+            # Если программа запущена как обычный .py скрипт
+            return Path(__file__).resolve().parent.parent
 
     def status(self) -> dict:
         roles_present = {n.role for n in self.nodes.values()}
